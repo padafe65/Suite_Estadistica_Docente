@@ -889,14 +889,37 @@ def _vista_ejemplo():
         ax_int.grid(True, linestyle="--", alpha=0.5)
         plt.tight_layout()
         st.pyplot(fig_int)
+        plt.close(fig_int)
+        _graficar_distribuciones_f_factorial(res2)
 
 
-def _vista_practica(df: pd.DataFrame):
+def _graficar_distribuciones_f_factorial(res: dict):
+    st.markdown("### Distribuciones F de los efectos y sus regiones críticas")
+    gl_error = int(res["df_anova2"].iloc[3]["gl"])
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.8))
+    for i, ax in enumerate(axes):
+        fila = res["df_anova2"].iloc[i]
+        gl_efecto = int(fila["gl"])
+        f_calculado = float(fila["Razón F"])
+        f_critico = float(fila["F Crítico"])
+        limite = max(float(stats.f.ppf(0.995, gl_efecto, gl_error)), f_calculado * 1.2, f_critico * 1.2)
+        x = np.linspace(0.001, limite, 350)
+        ax.plot(x, stats.f.pdf(x, gl_efecto, gl_error), color="#1b365d", lw=1.8)
+        xr = np.linspace(f_critico, limite, 150)
+        ax.fill_between(xr, stats.f.pdf(xr, gl_efecto, gl_error), color="#e45756", alpha=0.35)
+        ax.axvline(f_critico, color="#e45756", linestyle="--", label=f"Crítico {f_critico:.2f}")
+        ax.axvline(f_calculado, color="#2ca02c", lw=1.8, label=f"Calculado {f_calculado:.2f}")
+        ax.set_title(str(fila["Fuente de Variación"]), fontsize=9)
+        ax.set_xlabel("F")
+        ax.set_ylabel("Densidad")
+        ax.legend(fontsize=7)
+        ax.grid(alpha=0.25)
+    plt.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+
+def _vista_practica(df: pd.DataFrame | None):
     st.header("¡Manos a la Obra! Laboratorio ANOVA con tus Datos")
-
-    if df is None or df.empty:
-        st.warning("Por favor carga un archivo desde la barra lateral o usa la pestaña 'Ejemplo Resuelto Paso a Paso'.")
-        return
 
     tipo_modelo = st.radio(
         "Seleccione el diseño experimental:",
@@ -906,61 +929,170 @@ def _vista_practica(df: pd.DataFrame):
     )
     alpha = st.select_slider("Nivel de significancia (α):", options=[0.10, 0.05, 0.01], value=0.05, key="alpha_prac_anova")
 
-    cols_num = df.select_dtypes(include=[np.number]).columns.tolist()
-    cols_cat = df.select_dtypes(exclude=[np.number]).columns.tolist()
-    todas_cols = df.columns.tolist()
+    fuentes = ["Ingreso manual"]
+    if df is not None and not df.empty:
+        fuentes.insert(0, "Usar tabla activa")
+    fuente = st.radio("Origen de los datos:", fuentes, horizontal=True, key="fuente_prac_anova")
+    usar_manual = fuente == "Ingreso manual"
 
     if "Unifactorial" in tipo_modelo:
-        formato = st.radio(
-            "Formato de los datos en tu archivo:",
-            ["Formato Largo (1 columna de Grupo + 1 columna Numérica)", "Formato Ancho (Cada columna es una muestra distinta: A, B, C, D, E...)"],
-            horizontal=True,
-            key="formato_anova_prac"
-        )
-
         grupos_dict = {}
-        if "Largo" in formato:
-            if not cols_num:
-                st.error("El dataset no tiene columnas numéricas.")
-                return
-            c1, c2 = st.columns(2)
-            col_grupo = c1.selectbox("Variable Categórica (Grupos):", options=cols_cat if cols_cat else todas_cols, key="prac_col_grp")
-            col_valor = c2.selectbox("Variable Numérica (Respuesta):", options=cols_num, key="prac_col_val")
-
-            df_clean = df[[col_grupo, col_valor]].dropna()
-            for g, sub in df_clean.groupby(col_grupo):
-                vals = pd.to_numeric(sub[col_valor], errors="coerce").dropna().values
-                if len(vals) >= 2:
-                    grupos_dict[str(g)] = vals
-        else:
-            cols_sel = st.multiselect(
-                "Selecciona las columnas que representan cada muestra/grupo (sin límite de grupos):",
-                options=cols_num,
-                default=cols_num,
-                key="prac_cols_wide"
+        if usar_manual:
+            st.caption("Agregue o quite filas en el editor. Cada fila es una observación y puede haber cualquier número de grupos.")
+            base = pd.DataFrame({
+                "Grupo": ["A", "A", "A", "B", "B", "B", "C", "C", "C"],
+                "Valor": [12.0, 14.0, 13.0, 15.0, 17.0, 16.0, 19.0, 18.0, 20.0],
+            })
+            editada = st.data_editor(
+                base,
+                num_rows="dynamic",
+                use_container_width=True,
+                key="anova_manual_unifactorial"
             )
-            for c in cols_sel:
-                vals = pd.to_numeric(df[c], errors="coerce").dropna().values
-                if len(vals) >= 2:
-                    grupos_dict[str(c)] = vals
+            etiquetas = editada["Grupo"].fillna("").astype(str).str.strip()
+            valores = pd.to_numeric(editada["Valor"], errors="coerce")
+            incompletas = etiquetas.ne("") & valores.isna()
+            if incompletas.any():
+                st.error("Cada fila con nombre de grupo debe tener un valor numérico.")
+                return
+            if not np.isfinite(valores.dropna().to_numpy(dtype=float)).all():
+                st.error("Las observaciones deben ser números finitos.")
+                return
+            if (etiquetas.eq("") & valores.notna()).any():
+                st.error("Cada observación debe tener un nombre de grupo.")
+                return
+            datos = pd.DataFrame({"Grupo": etiquetas, "Valor": valores}).dropna()
+            datos = datos[datos["Grupo"].ne("")]
+            grupos_dict = {
+                str(nombre): grupo["Valor"].to_numpy(dtype=float)
+                for nombre, grupo in datos.groupby("Grupo", sort=False)
+            }
+        else:
+            cols_num = df.select_dtypes(include=[np.number]).columns.tolist()
+            cols_cat = df.select_dtypes(exclude=[np.number]).columns.tolist()
+            todas_cols = df.columns.tolist()
+            formato = st.radio(
+                "Formato de los datos en tu archivo:",
+                ["Formato Largo (1 columna de Grupo + 1 columna Numérica)", "Formato Ancho (Cada columna es una muestra distinta: A, B, C, D, E...)"],
+                horizontal=True,
+                key="formato_anova_prac"
+            )
+            if "Largo" in formato:
+                if not cols_num:
+                    st.error("El dataset no tiene columnas numéricas.")
+                    return
+                c1, c2 = st.columns(2)
+                col_grupo = c1.selectbox("Variable Categórica (Grupos):", options=cols_cat if cols_cat else todas_cols, key="prac_col_grp")
+                col_valor = c2.selectbox("Variable Numérica (Respuesta):", options=cols_num, key="prac_col_val")
+                df_clean = df[[col_grupo, col_valor]].dropna()
+                for g, sub in df_clean.groupby(col_grupo):
+                    vals = pd.to_numeric(sub[col_valor], errors="coerce").dropna().values
+                    if len(vals) >= 2:
+                        grupos_dict[str(g)] = vals
+            else:
+                cols_sel = st.multiselect(
+                    "Selecciona las columnas que representan cada muestra/grupo (sin límite de grupos):",
+                    options=cols_num,
+                    default=cols_num,
+                    key="prac_cols_wide"
+                )
+                for c in cols_sel:
+                    vals = pd.to_numeric(df[c], errors="coerce").dropna().values
+                    if len(vals) >= 2:
+                        grupos_dict[str(c)] = vals
 
         if len(grupos_dict) < 2:
-            st.info("Selecciona una variable que contenga al menos 2 grupos con mínimo 2 datos cada uno.")
+            st.info("Se requieren al menos 2 grupos con mínimo 2 datos numéricos cada uno.")
+            return
+        if any(len(valores) < 2 for valores in grupos_dict.values()):
+            st.error("Cada grupo debe contener por lo menos dos observaciones.")
+            return
+        if any(float(np.var(valores, ddof=1)) <= 0 for valores in grupos_dict.values()):
+            st.error("Cada grupo debe presentar variabilidad para estimar ANOVA y sus pruebas complementarias.")
+            return
+        sc_dentro = sum(float(np.sum((valores - np.mean(valores)) ** 2)) for valores in grupos_dict.values())
+        if sc_dentro <= 0:
+            st.error("ANOVA requiere variabilidad dentro de los grupos; revise los valores ingresados.")
             return
 
         res = _calcular_anova_1_factor(grupos_dict, alpha=alpha)
         _renderizar_resultados_anova_1_factor(res, alpha=alpha, key_prefix="prac1")
 
     else:
-        if len(todas_cols) < 3 or not cols_num:
-            st.error("Para ANOVA Bifactorial se necesitan al menos 2 columnas categóricas (Factores A y B) y 1 columna numérica.")
-            return
-        c1, c2, c3 = st.columns(3)
-        col_a = c1.selectbox("Factor A:", options=cols_cat if cols_cat else todas_cols, index=0, key="prac_fac_a")
-        col_b = c2.selectbox("Factor B:", options=[c for c in (cols_cat if cols_cat else todas_cols) if c != col_a], index=0, key="prac_fac_b")
-        col_y = c3.selectbox("Variable Respuesta (Numérica):", options=cols_num, key="prac_fac_y")
+        if usar_manual:
+            st.caption("Ingrese una observación por fila. Para estimar la interacción, el diseño debe estar balanceado y tener réplicas en cada combinación.")
+            df_entrada = pd.DataFrame({
+                "Factor A": ["A1", "A1", "A1", "A1", "A2", "A2", "A2", "A2"],
+                "Factor B": ["B1", "B1", "B2", "B2", "B1", "B1", "B2", "B2"],
+                "Respuesta": [10.0, 11.0, 14.0, 13.0, 12.0, 13.0, 18.0, 17.0],
+            })
+            editada = st.data_editor(
+                df_entrada,
+                num_rows="dynamic",
+                use_container_width=True,
+                key="anova_manual_bifactorial"
+            )
+            datos = editada.copy()
+            datos["Factor A"] = datos["Factor A"].fillna("").astype(str).str.strip()
+            datos["Factor B"] = datos["Factor B"].fillna("").astype(str).str.strip()
+            datos["Respuesta"] = pd.to_numeric(datos["Respuesta"], errors="coerce")
+            tiene_etiqueta = datos["Factor A"].ne("") | datos["Factor B"].ne("")
+            etiquetas_incompletas = datos["Factor A"].ne("") != datos["Factor B"].ne("")
+            if etiquetas_incompletas.any():
+                st.error("Complete ambos factores para cada observación o deje vacía toda la fila.")
+                return
+            if (datos["Respuesta"].notna() & ~tiene_etiqueta).any():
+                st.error("Cada respuesta debe indicar los dos factores correspondientes.")
+                return
+            if (tiene_etiqueta & datos["Respuesta"].isna()).any():
+                st.error("Cada combinación de factores ingresada debe tener una respuesta numérica.")
+                return
+            if not np.isfinite(datos["Respuesta"].dropna().to_numpy(dtype=float)).all():
+                st.error("Las respuestas deben ser números finitos.")
+                return
+            datos = datos.dropna(subset=["Respuesta"])
+            datos = datos[datos["Factor A"].ne("") & datos["Factor B"].ne("")]
+            if datos.empty or datos["Factor A"].nunique() < 2 or datos["Factor B"].nunique() < 2:
+                st.error("El diseño requiere al menos dos niveles en cada factor.")
+                return
+            conteos = datos.groupby(["Factor A", "Factor B"]).size()
+            if len(conteos) != datos["Factor A"].nunique() * datos["Factor B"].nunique() or conteos.min() < 2:
+                st.error("Cada combinación de factores debe tener al menos dos observaciones.")
+                return
+            if conteos.nunique() != 1:
+                st.error("Este cálculo requiere un diseño factorial balanceado: igual número de réplicas por combinación.")
+                return
+            medias_celda = datos.groupby(["Factor A", "Factor B"])["Respuesta"].transform("mean")
+            if float(((datos["Respuesta"] - medias_celda) ** 2).sum()) <= 0:
+                st.error("El ANOVA factorial requiere variabilidad dentro de las combinaciones de factores.")
+                return
+            col_a, col_b, col_y = "Factor A", "Factor B", "Respuesta"
+            df_analisis = datos
+        else:
+            cols_num = df.select_dtypes(include=[np.number]).columns.tolist()
+            cols_cat = df.select_dtypes(exclude=[np.number]).columns.tolist()
+            todas_cols = df.columns.tolist()
+            if len(todas_cols) < 3 or not cols_num:
+                st.error("Para ANOVA Bifactorial se necesitan 2 factores y 1 respuesta numérica.")
+                return
+            c1, c2, c3 = st.columns(3)
+            col_a = c1.selectbox("Factor A:", options=cols_cat if cols_cat else todas_cols, index=0, key="prac_fac_a")
+            col_b = c2.selectbox("Factor B:", options=[c for c in (cols_cat if cols_cat else todas_cols) if c != col_a], index=0, key="prac_fac_b")
+            col_y = c3.selectbox("Variable Respuesta (Numérica):", options=cols_num, key="prac_fac_y")
+            df_analisis = df.dropna(subset=[col_a, col_b, col_y]).copy()
+            conteos = df_analisis.groupby([col_a, col_b]).size()
+            if len(conteos) != df_analisis[col_a].nunique() * df_analisis[col_b].nunique() or conteos.min() < 2:
+                st.error("El ANOVA bifactorial requiere al menos dos observaciones en cada combinación de factores.")
+                return
+            if conteos.nunique() != 1:
+                st.error("Este cálculo requiere un diseño factorial balanceado: igual número de réplicas por combinación.")
+                return
+            medias_celda = df_analisis.groupby([col_a, col_b])[col_y].transform("mean")
+            if float(((df_analisis[col_y] - medias_celda) ** 2).sum()) <= 0:
+                st.error("El ANOVA factorial requiere variabilidad dentro de las combinaciones de factores.")
+                return
 
-        res2 = _calcular_anova_2_factores(df, col_a, col_b, col_y, alpha=alpha)
+        res2 = _calcular_anova_2_factores(df_analisis, col_a, col_b, col_y, alpha=alpha)
         _registrar_resultado_anova_dos_factores(res2, alpha, col_a, col_b)
         st.markdown("### 1. Resumen por Celdas (Factor A × Factor B)")
         st.dataframe(res2["df_celdas"], use_container_width=True, hide_index=True)
@@ -976,6 +1108,8 @@ def _vista_practica(df: pd.DataFrame):
         ax_int.grid(True, linestyle="--", alpha=0.5)
         plt.tight_layout()
         st.pyplot(fig_int)
+        plt.close(fig_int)
+        _graficar_distribuciones_f_factorial(res2)
 
 
 def mostrar_modulo_anova(df: pd.DataFrame):

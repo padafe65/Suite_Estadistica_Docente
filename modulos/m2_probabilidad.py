@@ -1,10 +1,14 @@
 import math
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
+import seaborn as sns
 from scipy import stats
+from statsmodels.graphics.mosaicplot import mosaic as mosaic_plot
 from utils.componentes_ui import registrar_resultado_analisis, renderizar_flujo_pedagogico
 
 
@@ -106,14 +110,14 @@ def _dibujar_arbol_dependencia():
 
     dibujar_rama(
         ax1,
-        "A. Independientes (Con reemplazo)",
-        "3/5", "2/5", "P(R2 | R1) = 3/5", "P(A2 | R1) = 2/5",
+        "A. Independientes (Con reemplazo): \nExtraer dos bolas de un conjunto de 3 bolas azules y dos rojas",
+        "3/5", "2/5", "P(A2 | A1) = 3/5", "P(R2 | A1) = 2/5",
         "La 2ª extracción mantiene las mismas probabilidades."
     )
     dibujar_rama(
         ax2,
         "B. Dependientes (Sin reemplazo)",
-        "3/5", "2/5", "P(R2 | R1) = 2/4", "P(A2 | R1) = 2/4",
+        "3/5", "2/5", "P(A2 | A1) = 2/4", "P(A2 | R1) = 2/4",
         "Al no devolver la 1ª bola, cambia el espacio muestral."
     )
     plt.tight_layout()
@@ -485,7 +489,9 @@ def _vista_ejemplo():
             "Tema 4: Condicional, Multiplicación e Independencia (3 Ejemplos)",
             "Tema 5: Ley de Probabilidad Total y Teorema de Bayes (3 Ejemplos)",
             "Tema 6: Distribuciones Discretas — Binomial, Geométrica, Hipergeométrica y Poisson (3 Ejemplos)",
-            "Tema 7: Distribuciones Continuas — Uniforme, Exponencial y Normal (3 Ejemplos)"
+            "Tema 7: Distribuciones Continuas — Uniforme, Exponencial y Normal (3 Ejemplos)",
+            "Tema 8: Caso Resuelto de Bayes — Prueba de Glucosuria",
+            "Tema 9: Brote de Gastroenteritis — Tabla 2×2 y Mapa de Calor"
         ]
     )
 
@@ -691,7 +697,7 @@ def _vista_ejemplo():
     # ==========================================================================
     # TEMA 7: DISTRIBUCIONES CONTINUAS (3 EJEMPLOS)
     # ==========================================================================
-    else:
+    elif bloque.startswith("Tema 7"):
         st.success("**Ejemplo 1 (Básico) — Distribución Uniforme Continua $U(a, b)$:**")
         st.markdown(r"""
         **Enunciado:** El tiempo de descarga de un paquete de datos sigue una distribución uniforme $X \sim U(4, 16)$ segundos.
@@ -730,6 +736,130 @@ def _vista_ejemplo():
             ax_n.set_title("Percentil 95 en N(500, 100²)")
             ax_n.legend(fontsize=8)
             st.pyplot(fig_n)
+
+    elif bloque.startswith("Tema 8"):
+        st.subheader("Caso Resuelto: Valor Predictivo de una Prueba de Glucosuria")
+        st.caption("Adaptado de las diapositivas de Bioestadística I, caso de diabetes y glucosuria.")
+        st.markdown(r"""
+        En una población, el **20 %** tiene diabetes. La prueba de glucosuria tiene
+        **sensibilidad del 30 %** y **especificidad del 99 %**. Calcule los valores
+        predictivos positivo y negativo.
+
+        **1. Probabilidad de un resultado positivo**
+
+        $$P(T^+) = P(E^+)P(T^+|E^+) + P(E^-)P(T^+|E^-)$$
+        $$P(T^+) = (0.20)(0.30) + (0.80)(0.01) = 0.068$$
+
+        **2. Valor predictivo positivo**
+
+        $$VPP = P(E^+|T^+) = \frac{(0.20)(0.30)}{0.068}
+        \approx \mathbf{0.8824\;(88.24\%)}$$
+
+        **3. Probabilidad de un resultado negativo y valor predictivo negativo**
+
+        $$P(T^-) = (0.20)(0.70) + (0.80)(0.99) = 0.932$$
+        $$VPN = P(E^-|T^-) = \frac{(0.80)(0.99)}{0.932}
+        \approx \mathbf{0.8498\;(84.98\%)}$$
+
+        **Interpretación:** entre quienes obtienen un resultado positivo,
+        aproximadamente el **88.24 %** tiene diabetes; entre quienes obtienen un
+        resultado negativo, aproximadamente el **84.98 %** no tiene diabetes.
+        """)
+
+    else:
+        st.subheader("Caso Resuelto: Consumo de Vainilla y Gastroenteritis")
+        st.caption("Adaptado del caso de brote de gastroenteritis del PDF de Bioestadística I, página 22.")
+        st.markdown(
+            "Se observaron **75 personas**. Sea **A** el consumo de helado de vainilla "
+            "y **B** la presencia de gastroenteritis. La tabla organiza las filas por "
+            "consumo y las columnas por enfermedad:"
+        )
+
+        tabla_brote = pd.DataFrame(
+            [[43, 11], [3, 18]],
+            index=["Vainilla: Sí", "Vainilla: No"],
+            columns=["Gastroenteritis: Sí", "Gastroenteritis: No"]
+        )
+        st.dataframe(tabla_brote, use_container_width=True)
+        st.warning(
+            "La tabla y los eventos definidos en el PDF dan P(A)=54/75 y P(B)=46/75. "
+            "La imagen de la página 22 parece intercambiar los rótulos de los ejes; "
+            "aquí se conserva la orientación coherente con los totales y las definiciones."
+        )
+
+        st.caption(
+            "La vista inicial es el mosaico: el área de cada rectángulo representa su "
+            "frecuencia. El mapa de calor convencional usa celdas iguales y compara el color."
+        )
+        tab_mosaico, tab_heatmap = st.tabs([
+            "Mosaico proporcional (como el libro)",
+            "Mapa de calor de conteos"
+        ])
+        with tab_heatmap:
+            fig_heat, ax_heat = plt.subplots(figsize=(7, 4.5))
+            sns.heatmap(
+                tabla_brote,
+                annot=True,
+                fmt="d",
+                cmap="YlOrRd",
+                linewidths=1,
+                cbar_kws={"label": "Número de personas"},
+                ax=ax_heat
+            )
+            ax_heat.set_title("Conteos por consumo de vainilla y gastroenteritis")
+            ax_heat.set_xlabel("Gastroenteritis")
+            ax_heat.set_ylabel("Consumo de vainilla")
+            plt.tight_layout()
+            st.pyplot(fig_heat)
+            plt.close(fig_heat)
+
+        with tab_mosaico:
+            conteos = {
+                ("Sí", "Sí"): 43,
+                ("Sí", "No"): 11,
+                ("No", "Sí"): 3,
+                ("No", "No"): 18
+            }
+
+            def etiquetar_celda(clave):
+                return f"{conteos[clave]}\n{conteos[clave] / 75:.1%}"
+
+            def propiedades_celda(clave):
+                color = "#e76f51" if clave[1] == "Sí" else "#72b7b2"
+                return {"facecolor": color, "edgecolor": "white", "linewidth": 1.5}
+
+            fig_mosaico, ax_mosaico = plt.subplots(figsize=(8, 5))
+            mosaic_plot(
+                conteos,
+                ax=ax_mosaico,
+                gap=0,
+                properties=propiedades_celda,
+                labelizer=etiquetar_celda,
+                title="Área de cada celda proporcional a su frecuencia"
+            )
+            ax_mosaico.set_xlabel("Consumo de vainilla (Sí / No)")
+            ax_mosaico.set_ylabel("Gastroenteritis (Sí / No)")
+            plt.tight_layout()
+            st.pyplot(fig_mosaico)
+            plt.close(fig_mosaico)
+
+        st.markdown(r"""
+        **Resolución paso a paso**
+
+        - Total: $N=43+11+3+18=75$.
+        - Consumo de vainilla: $P(A)=(43+11)/75=54/75=\mathbf{0.72}$.
+        - Gastroenteritis: $P(B)=(43+3)/75=46/75\approx\mathbf{0.6133}$.
+        - Ambos eventos: $P(A\cap B)=43/75\approx\mathbf{0.5733}$.
+        - Enfermedad entre quienes consumieron vainilla:
+          $P(B\mid A)=43/54\approx\mathbf{0.7963}$ (79.63 %).
+        - Enfermedad entre quienes no consumieron vainilla:
+          $P(B\mid A^c)=3/21\approx\mathbf{0.1429}$ (14.29 %).
+
+        **Independencia:** $P(A)P(B)=0.72\times(46/75)=0.4416$, que no es igual a
+        $P(A\cap B)=0.5733$. Por tanto, los eventos **no son independientes** en esta
+        muestra. La asociación observada no demuestra por sí sola que el consumo
+        haya causado el brote.
+        """)
 
 
 def _vista_practica(df: pd.DataFrame):
@@ -1279,6 +1409,266 @@ def _vista_practica(df: pd.DataFrame):
         st.pyplot(fig)
 
 
+def _vista_material_estudiantes():
+    st.header("Material de consulta")
+    st.write(
+        "Descargue las lecturas de probabilidad, Bayes y distribuciones. "
+        "Estos documentos son material de estudio; no se cargan como bases de datos."
+    )
+    carpeta = Path(__file__).resolve().parent.parent / "material_estudiantes"
+    descripciones = {
+        "Bioestadistica-Modelos-Probabilisticos.pdf": (
+            "Bioestadística: modelos probabilísticos",
+            "Introducción a Bernoulli, binomial y Poisson con ejemplos de salud."
+        ),
+        "Bioestadística I Probabilidad - Bayes - 2026-2 sesión 3.pdf": (
+            "Bioestadística I: Probabilidad y Bayes",
+            "Presentación de clase sobre probabilidad, eventos y teorema de Bayes."
+        ),
+        "DOC-20261129-WA0008.pdf": (
+            "Evaluación opcional: ejercicios",
+            "Problemas de asimetría, Bayes, pruebas diagnósticas, normal y binomial."
+        ),
+        "Distribuciones_Probabilidad_2026_Clase4.pdf": (
+            "Distribuciones de probabilidad: clase 4",
+            "Material de distribuciones y probabilidades en contextos de salud."
+        )
+    }
+
+    if not carpeta.is_dir():
+        st.warning("No se encontró la carpeta material_estudiantes junto al proyecto.")
+        return
+
+    archivos = sorted(carpeta.glob("*.pdf"), key=lambda archivo: archivo.name.lower())
+    if not archivos:
+        st.info("Aún no hay archivos PDF en material_estudiantes.")
+        return
+
+    for indice, archivo in enumerate(archivos):
+        titulo, descripcion = descripciones.get(
+            archivo.name,
+            (archivo.stem.replace("_", " "), "Documento PDF de apoyo para el módulo.")
+        )
+        st.markdown(f"#### {titulo}")
+        st.caption(descripcion)
+        try:
+            contenido = archivo.read_bytes()
+        except OSError as error:
+            st.error(f"No se pudo leer {archivo.name}: {error}")
+            continue
+        st.download_button(
+            "Descargar PDF",
+            data=contenido,
+            file_name=archivo.name,
+            mime="application/pdf",
+            key=f"material_m2_pdf_{indice}"
+        )
+
+
+def _crear_ejercicios_propuestos():
+    vpn = (0.90 * 0.80) / ((0.90 * 0.80) + (0.15 * 0.20)) * 100
+    sensibilidad = 60 / (60 + 20) * 100
+    especificidad = 190 / (190 + 30) * 100
+    vpp = 60 / (60 + 30) * 100
+    vpn_tabla = 190 / (190 + 20) * 100
+    prob_mayor_82 = float(stats.norm.sf(82, loc=70, scale=10) * 100)
+    prob_62_77 = float((stats.norm.cdf(77, loc=70, scale=10) - stats.norm.cdf(62, loc=70, scale=10)) * 100)
+    prob_hasta_dos = float(stats.binom.cdf(2, n=3, p=0.30) * 100)
+    prob_al_menos_uno = float(stats.binom.sf(0, n=3, p=0.30) * 100)
+
+    return {
+        "asimetria": {
+            "titulo": "1. Asimetría y cuartiles",
+            "fuente": "Evaluación opcional, página 1.",
+            "partes": [
+                {
+                    "pregunta": "La media es 7,1 %, la mediana 7,5 %, la moda 7,8 % y el coeficiente de asimetría es −0,65. ¿Qué forma tiene la distribución?",
+                    "tipo": "opcion",
+                    "opciones": [
+                        "Asimetría positiva: cola hacia la derecha",
+                        "Aproximadamente simétrica",
+                        "Asimetría negativa: cola hacia la izquierda"
+                    ],
+                    "respuesta": "Asimetría negativa: cola hacia la izquierda",
+                    "solucion": "El coeficiente es negativo y se observa media < mediana < moda; ambos indicios corresponden a asimetría negativa."
+                },
+                {
+                    "pregunta": "Si el tercer cuartil es Q3 = 8,1 %, aproximadamente ¿qué porcentaje queda por encima de ese valor?",
+                    "tipo": "porcentaje",
+                    "respuesta": 25.0,
+                    "solucion": "Q3 corresponde al percentil 75. Aproximadamente el 25 % de las observaciones queda por encima de Q3."
+                },
+                {
+                    "pregunta": "¿Qué interpretación corresponde a Q1 = 6,4 %?",
+                    "tipo": "opcion",
+                    "opciones": [
+                        "Aproximadamente el 25 % de los valores está en 6,4 % o por debajo",
+                        "Aproximadamente el 75 % de los valores está en 6,4 % o por debajo",
+                        "La media de la muestra es 6,4 %"
+                    ],
+                    "respuesta": "Aproximadamente el 25 % de los valores está en 6,4 % o por debajo",
+                    "solucion": "Q1 es el primer cuartil o percentil 25; describe el punto bajo el cual se encuentra aproximadamente una cuarta parte de la muestra."
+                }
+            ]
+        },
+        "bayes": {
+            "titulo": "2. Teorema de Bayes y valor predictivo negativo",
+            "fuente": "Evaluación opcional, páginas 1–2.",
+            "partes": [
+                {
+                    "pregunta": "La prevalencia es 20 %, la sensibilidad 85 % y la especificidad 90 %. Si la prueba da negativo, ¿cuál es la probabilidad de que la persona realmente no tenga la infección (VPN)?",
+                    "tipo": "porcentaje",
+                    "respuesta": vpn,
+                    "solucion": "VPN = [especificidad × (1 − prevalencia)] / ([especificidad × (1 − prevalencia)] + [(1 − sensibilidad) × prevalencia]) = (0,90 × 0,80) / [(0,90 × 0,80) + (0,15 × 0,20)] = 96 %."
+                }
+            ]
+        },
+        "prueba": {
+            "titulo": "3. Tabla diagnóstica: sensibilidad, especificidad y valores predictivos",
+            "fuente": "Evaluación opcional, página 2.",
+            "partes": [
+                {
+                    "pregunta": "Con 60 verdaderos positivos, 30 falsos positivos, 20 falsos negativos y 190 verdaderos negativos, calcule la sensibilidad (%).",
+                    "tipo": "porcentaje",
+                    "respuesta": sensibilidad,
+                    "solucion": "Sensibilidad = VP / (VP + FN) = 60 / (60 + 20) = 75 %."
+                },
+                {
+                    "pregunta": "Con la misma tabla, calcule la especificidad (%).",
+                    "tipo": "porcentaje",
+                    "respuesta": especificidad,
+                    "solucion": "Especificidad = VN / (VN + FP) = 190 / (190 + 30) ≈ 86,36 %."
+                },
+                {
+                    "pregunta": "Con la misma tabla, calcule el valor predictivo positivo (VPP, %).",
+                    "tipo": "porcentaje",
+                    "respuesta": vpp,
+                    "solucion": "VPP = VP / (VP + FP) = 60 / (60 + 30) ≈ 66,67 %."
+                },
+                {
+                    "pregunta": "Con la misma tabla, calcule el valor predictivo negativo (VPN, %).",
+                    "tipo": "porcentaje",
+                    "respuesta": vpn_tabla,
+                    "solucion": "VPN = VN / (VN + FN) = 190 / (190 + 20) ≈ 90,48 %."
+                }
+            ]
+        },
+        "normal": {
+            "titulo": "4. Distribución normal de la frecuencia cardiaca",
+            "fuente": "Evaluación opcional, página 2.",
+            "partes": [
+                {
+                    "pregunta": "Si X ~ N(70, 10²), calcule P(X > 82) y escriba el resultado como porcentaje.",
+                    "tipo": "porcentaje",
+                    "respuesta": prob_mayor_82,
+                    "solucion": "Estandarizando: Z = (82 − 70) / 10 = 1,2. Entonces P(X > 82) = P(Z > 1,2) ≈ 11,51 %."
+                },
+                {
+                    "pregunta": "Para X ~ N(70, 10²), calcule P(62 ≤ X ≤ 77) como porcentaje.",
+                    "tipo": "porcentaje",
+                    "respuesta": prob_62_77,
+                    "solucion": "Z₁ = (62 − 70) / 10 = −0,8 y Z₂ = (77 − 70) / 10 = 0,7. La probabilidad es Φ(0,7) − Φ(−0,8) ≈ 54,61 %."
+                }
+            ]
+        },
+        "binomial": {
+            "titulo": "5. Distribución binomial: inasistencia a consulta",
+            "fuente": "Evaluación opcional, página 3.",
+            "partes": [
+                {
+                    "pregunta": "La probabilidad de inasistencia es 30 % para cada uno de 3 pacientes independientes. Calcule P(X ≤ 2) como porcentaje.",
+                    "tipo": "porcentaje",
+                    "respuesta": prob_hasta_dos,
+                    "solucion": "P(X ≤ 2) = 1 − P(X = 3) = 1 − (0,30)³ = 97,3 %."
+                },
+                {
+                    "pregunta": "Con los mismos datos, calcule P(X ≥ 1) como porcentaje.",
+                    "tipo": "porcentaje",
+                    "respuesta": prob_al_menos_uno,
+                    "solucion": "P(X ≥ 1) = 1 − P(X = 0) = 1 − (0,70)³ = 65,7 %."
+                }
+            ]
+        }
+    }
+
+
+def _vista_ejercicios_propuestos():
+    st.header("Ejercicios propuestos")
+    st.caption(
+        "Escriba probabilidades o porcentajes en escala de 0 a 100. "
+        "Se acepta una diferencia de hasta 0,15 puntos porcentuales por redondeo."
+    )
+    ejercicios = _crear_ejercicios_propuestos()
+    ejercicio_id = st.selectbox(
+        "Seleccione un ejercicio:",
+        list(ejercicios),
+        format_func=lambda clave: ejercicios[clave]["titulo"],
+        key="m2_ejercicio_seleccionado"
+    )
+    ejercicio = ejercicios[ejercicio_id]
+    st.caption(f"Fuente: {ejercicio['fuente']}")
+    respuestas = []
+
+    with st.form(f"m2_formulario_{ejercicio_id}"):
+        for indice, parte in enumerate(ejercicio["partes"]):
+            st.markdown(f"**{indice + 1}. {parte['pregunta']}**")
+            if parte["tipo"] == "opcion":
+                opciones = ["Seleccione una respuesta"] + parte["opciones"]
+                respuestas.append(st.radio(
+                    "Respuesta:",
+                    opciones,
+                    index=0,
+                    key=f"m2_respuesta_{ejercicio_id}_{indice}"
+                ))
+            else:
+                respuestas.append(st.number_input(
+                    "Respuesta (%):",
+                    min_value=0.0,
+                    max_value=100.0,
+                    value=0.0,
+                    step=0.01,
+                    format="%.2f",
+                    key=f"m2_respuesta_{ejercicio_id}_{indice}"
+                ))
+
+        enviado = st.form_submit_button("Revisar respuestas", type="primary")
+
+    resultado_key = f"m2_resultado_{ejercicio_id}"
+    if enviado:
+        aciertos = []
+        for respuesta, parte in zip(respuestas, ejercicio["partes"]):
+            if parte["tipo"] == "opcion":
+                aciertos.append(respuesta == parte["respuesta"])
+            else:
+                aciertos.append(abs(respuesta - parte["respuesta"]) <= 0.15)
+        st.session_state[resultado_key] = aciertos
+
+    aciertos = st.session_state.get(resultado_key)
+    if aciertos is not None:
+        total = len(aciertos)
+        puntaje = sum(aciertos)
+        if puntaje == total:
+            st.success(f"¡Correcto! Resolviste {puntaje} de {total} partes.")
+        else:
+            st.info(f"Resultado: {puntaje} de {total} partes correctas.")
+        with st.expander("Ver procedimiento y respuestas"):
+            for indice, (parte, correcto) in enumerate(zip(ejercicio["partes"], aciertos)):
+                estado = "Correcta" if correcto else "Revisa este resultado"
+                st.markdown(f"**{indice + 1}. {estado}**")
+                st.markdown(parte["solucion"])
+
+
+def _vista_material_y_ejercicios():
+    tab_material, tab_ejercicios = st.tabs([
+        "📄 Material de consulta",
+        "📝 Ejercicios propuestos"
+    ])
+    with tab_material:
+        _vista_material_estudiantes()
+    with tab_ejercicios:
+        _vista_ejercicios_propuestos()
+
+
 def mostrar_modulo_probabilidad(df: pd.DataFrame):
     st.title("🎲 Módulo 2: Probabilidad, Teorema de Bayes y Distribuciones")
     renderizar_flujo_pedagogico(
@@ -1298,5 +1688,11 @@ def mostrar_modulo_probabilidad(df: pd.DataFrame):
             "Invertir P(A|B) y P(B|A).",
             "Omitir las probabilidades previas al aplicar Bayes.",
             "Confundir un valor extremo esperado con un evento imposible."
-        ]
+        ],
+        funcion_material=_vista_material_y_ejercicios,
+        enunciado_guiado=(
+            "Una prueba de tamizaje para hepatitis tiene sensibilidad de 98,3 % y "
+            "especificidad de 97 %. Si la prevalencia es 5 %, calcule el valor "
+            "predictivo positivo y el valor predictivo negativo."
+        )
     )

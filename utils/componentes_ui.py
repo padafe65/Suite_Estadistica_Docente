@@ -20,12 +20,12 @@ GUIAS_RESOLUCION = {
         ("Interpretar y reportar", "Describa centro, variabilidad, forma y limitaciones. Las medidas desde intervalos son aproximadas y no deben reportarse como exactas.")
     ],
     "m2_prob": [
-        ("Definir el experimento", "Especifique el proceso aleatorio, la unidad de ensayo y el evento de interés."),
-        ("Definir eventos y espacio muestral", "Enumere resultados posibles o use conteo. Compruebe que los eventos sean mutuamente excluyentes cuando aplique."),
-        ("Identificar la relación", "Decida si usa unión, intersección, probabilidad condicional, independencia, probabilidad total o Bayes."),
-        ("Elegir el modelo", "Para variables discretas o continuas, verifique que la distribución y sus supuestos describan el mecanismo generador."),
-        ("Calcular", "Sustituya los parámetros con sus unidades y compruebe que las probabilidades queden entre 0 y 1."),
-        ("Interpretar", "Exprese el resultado como probabilidad o porcentaje condicionado al evento correcto; no confunda P(A|B) con P(B|A).")
+        ("Definir los eventos", "Sea H+ el evento de tener hepatitis, H− el de no tenerla, T+ el resultado positivo y T− el negativo. Se buscan P(H+|T+) y P(H−|T−)."),
+        ("Registrar los datos", "La prevalencia da P(H+)=0,05 y P(H−)=0,95. La sensibilidad es P(T+|H+)=0,983 y la especificidad es P(T−|H−)=0,97."),
+        ("Completar las probabilidades", "La tasa de falsos positivos es P(T+|H−)=1−0,97=0,03; la de falsos negativos es P(T−|H+)=1−0,983=0,017."),
+        ("Calcular las probabilidades de los resultados", "Use probabilidad total: P(T+)=0,05×0,983+0,95×0,03=0,07765 y P(T−)=0,05×0,017+0,95×0,97=0,92235."),
+        ("Aplicar Bayes", "VPP=(0,05×0,983)/0,07765≈63,30 %. VPN=(0,95×0,97)/0,92235≈99,91 %."),
+        ("Interpretar", "Entre quienes dan positivo, cerca del 63,30 % tiene hepatitis; entre quienes dan negativo, cerca del 99,91 % no la tiene. No confunda sensibilidad con VPP ni especificidad con VPN.")
     ],
     "m3_inf": [
         ("Definir población y diseño", "Identifique el parámetro, la muestra, la unidad de análisis y si los datos son independientes o pareados."),
@@ -359,24 +359,32 @@ def renderizar_flujo_pedagogico(
     funcion_practica,
     df,
     objetivos=None,
-    errores_comunes=None
+    errores_comunes=None,
+    funcion_material=None,
+    enunciado_guiado=None
 ):
     """
     Estructura cada módulo en 3 etapas pedagógicas:
     1. Fundamento Teórico y Fórmulas
     2. Ejemplo Resuelto Paso a Paso
     3. ¡Manos a la Obra! (Laboratorio interactivo habilitado mediante botón)
+    Los módulos pueden añadir una pestaña opcional de materiales y ejercicios.
     """
     estado_key = f"activo_{clave_modulo}"
     if estado_key not in st.session_state:
         st.session_state[estado_key] = False
 
-    tab_teoria, tab_ejemplo, tab_practica, tab_informe = st.tabs([
+    nombres_pestanas = [
         "📖 1. Fundamento Teórico y Fórmulas",
         "✍️ 2. Ejemplo Resuelto Paso a Paso",
         "🚀 3. ¡Manos a la Obra!",
         "📄 4. Informe y Exportación"
-    ])
+    ]
+    if funcion_material is not None:
+        nombres_pestanas.append("📚 5. Material y Ejercicios")
+
+    pestanas = st.tabs(nombres_pestanas)
+    tab_teoria, tab_ejemplo, tab_practica, tab_informe = pestanas[:4]
 
     with tab_teoria:
         if objetivos:
@@ -403,22 +411,28 @@ def renderizar_flujo_pedagogico(
             st.caption(
                 "Resuelva cada etapa antes de continuar. La guía se revela progresivamente."
             )
+            if enunciado_guiado:
+                st.markdown("#### Problema para resolver")
+                st.info(enunciado_guiado)
             paso_key = f"paso_guiado_{clave_modulo}"
             if paso_key not in st.session_state:
                 st.session_state[paso_key] = 0
+            paso_actual = st.session_state[paso_key]
             botones_paso = st.columns(2)
             if botones_paso[0].button(
                 "← Etapa anterior",
                 key=f"paso_anterior_{clave_modulo}",
-                disabled=st.session_state[paso_key] == 0
+                disabled=paso_actual == 0
             ):
-                st.session_state[paso_key] -= 1
-            if botones_paso[1].button(
+                st.session_state[paso_key] = max(paso_actual - 1, 0)
+                st.rerun()
+            elif botones_paso[1].button(
                 "Siguiente etapa →",
                 key=f"paso_siguiente_{clave_modulo}",
-                disabled=st.session_state[paso_key] == len(pasos) - 1
+                disabled=paso_actual == len(pasos) - 1
             ):
-                st.session_state[paso_key] += 1
+                st.session_state[paso_key] = min(paso_actual + 1, len(pasos) - 1)
+                st.rerun()
             paso_elegido = st.session_state[paso_key]
             st.progress(
                 (paso_elegido + 1) / len(pasos),
@@ -546,3 +560,7 @@ def renderizar_flujo_pedagogico(
                 mime="application/pdf",
                 key=f"informe_pdf_{clave_modulo}"
             )
+
+    if funcion_material is not None:
+        with pestanas[4]:
+            funcion_material()
